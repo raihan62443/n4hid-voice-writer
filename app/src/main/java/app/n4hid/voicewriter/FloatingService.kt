@@ -29,7 +29,11 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.TextView
+import android.animation.ObjectAnimator
+import android.animation.PropertyValuesHolder
+import android.animation.ValueAnimator
 import android.widget.Toast
 import kotlin.math.abs
 
@@ -49,7 +53,9 @@ class FloatingService : Service() {
     private val ui = Handler(Looper.getMainLooper())
     private lateinit var wm: WindowManager
     private lateinit var root: FrameLayout
-    private lateinit var bubble: TextView
+    private lateinit var bubble: ImageView
+    private lateinit var dragBar: View
+    private var pulse: ObjectAnimator? = null
     private lateinit var panel: FrameLayout
     private lateinit var web: WebView
     private lateinit var params: WindowManager.LayoutParams
@@ -116,14 +122,16 @@ class FloatingService : Service() {
         // the panel: website page inside a rounded container
         panel = FrameLayout(this)
         val panelBg = GradientDrawable()
-        panelBg.setColor(Color.parseColor("#0B1020"))
-        panelBg.cornerRadius = dp(18).toFloat()
-        panelBg.setStroke(dp(1), Color.parseColor("#27315A"))
+        panelBg.setColor(Color.parseColor("#0B1030"))
+        panelBg.cornerRadius = dp(22).toFloat()
+        panelBg.setStroke(dp(1), Color.parseColor("#4B3FD1"))
         panel.background = panelBg
         panel.visibility = View.GONE
+        panel.elevation = dp(10).toFloat()
+        panel.clipToOutline = true
 
         web = WebView(this)
-        web.setBackgroundColor(Color.parseColor("#0B1020"))
+        web.setBackgroundColor(Color.parseColor("#0B1030"))
         val s = web.settings
         s.javaScriptEnabled = true
         s.domStorageEnabled = true
@@ -147,27 +155,48 @@ class FloatingService : Service() {
         panel.addView(web, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         web.loadUrl("$SITE/float.html")
 
+        // native drag handle over the page header (everything except the right-hand close button)
+        dragBar = View(this)
+        panel.addView(dragBar, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, dp(46)).also { it.rightMargin = dp(52) })
+        dragBar.setOnTouchListener(object : View.OnTouchListener {
+            private var sx = 0f; private var sy = 0f; private var ox = 0; private var oy = 0
+            override fun onTouch(v: View, e: MotionEvent): Boolean {
+                when (e.action) {
+                    MotionEvent.ACTION_DOWN -> { sx = e.rawX; sy = e.rawY; ox = params.x; oy = params.y; return true }
+                    MotionEvent.ACTION_MOVE -> {
+                        val dm = resources.displayMetrics
+                        params.x = (ox + (e.rawX - sx).toInt()).coerceIn(0, maxOf(0, dm.widthPixels - params.width))
+                        params.y = (oy + (e.rawY - sy).toInt()).coerceIn(0, maxOf(0, dm.heightPixels - dp(120)))
+                        wm.updateViewLayout(root, params)
+                        return true
+                    }
+                }
+                return true
+            }
+        })
+
         // the bubble
         bubbleBg.shape = GradientDrawable.OVAL
+        bubbleBg.gradientType = GradientDrawable.LINEAR_GRADIENT
+        bubbleBg.orientation = GradientDrawable.Orientation.TL_BR
         bubbleBg.colors = intArrayOf(Color.parseColor("#22D3EE"), Color.parseColor("#7C5CFF"))
-        bubbleBg.setStroke(dp(2), Color.WHITE)
-        bubble = TextView(this)
-        bubble.text = "🎙"
-        bubble.textSize = 26f
-        bubble.gravity = Gravity.CENTER
+        bubbleBg.setStroke(dp(2), Color.parseColor("#FFFFFFCC"))
+        bubble = ImageView(this)
+        bubble.setImageResource(R.drawable.ic_mic)
+        bubble.setPadding(dp(15), dp(15), dp(15), dp(15))
         bubble.background = bubbleBg
-        bubble.elevation = dp(6).toFloat()
+        bubble.elevation = dp(8).toFloat()
 
         root.addView(panel, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         root.addView(bubble, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
 
         // 2002 = TYPE_PHONE (old Android); TYPE_APPLICATION_OVERLAY on Android 8+
         val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else 2002
-        params = WindowManager.LayoutParams(dp(60), dp(60), type, collapsedFlags(), PixelFormat.TRANSLUCENT)
+        params = WindowManager.LayoutParams(dp(56), dp(56), type, collapsedFlags(), PixelFormat.TRANSLUCENT)
         params.gravity = Gravity.TOP or Gravity.START
         params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         val screenW = resources.displayMetrics.widthPixels
-        params.x = screenW - dp(60)
+        params.x = screenW - dp(56)
         params.y = dp(220)
         savedX = params.x
         savedY = params.y
@@ -255,8 +284,8 @@ class FloatingService : Service() {
     // true when the bubble is dragged onto the bottom-centre close target
     private fun overCloseTarget(): Boolean {
         val dm = resources.displayMetrics
-        val bx = params.x + dp(30)
-        val by = params.y + dp(30)
+        val bx = params.x + dp(28)
+        val by = params.y + dp(28)
         val tx = dm.widthPixels / 2
         val ty = dm.heightPixels - dp(56) - dp(32) - dp(24)
         val dx = bx - tx
@@ -266,7 +295,7 @@ class FloatingService : Service() {
 
     private fun snapToEdge() {
         val screenW = resources.displayMetrics.widthPixels
-        params.x = if (params.x + dp(30) < screenW / 2) 0 else screenW - dp(60)
+        params.x = if (params.x + dp(28) < screenW / 2) 0 else screenW - dp(56)
         val maxY = resources.displayMetrics.heightPixels - dp(120)
         if (params.y < 0) params.y = 0
         if (params.y > maxY) params.y = maxY
@@ -281,15 +310,15 @@ class FloatingService : Service() {
         savedX = params.x
         savedY = params.y
         val dm = resources.displayMetrics
-        val width = minOf(dm.widthPixels - dp(16), dp(360))
-        val height = minOf((dm.heightPixels * 0.78f).toInt(), dp(560))
+        val width = minOf(dm.widthPixels - dp(24), dp(296))
+        val height = minOf((dm.heightPixels * 0.62f).toInt(), dp(430))
         bubble.visibility = View.GONE
         panel.visibility = View.VISIBLE
         params.width = width
         params.height = height
         params.flags = expandedFlags()
         params.x = (dm.widthPixels - width) / 2
-        params.y = dp(28)
+        params.y = dp(60)
         wm.updateViewLayout(root, params)
         web.evaluateJavascript("window.n4Wake && window.n4Wake()", null)
     }
@@ -299,8 +328,8 @@ class FloatingService : Service() {
         expanded = false
         panel.visibility = View.GONE
         bubble.visibility = View.VISIBLE
-        params.width = dp(60)
-        params.height = dp(60)
+        params.width = dp(56)
+        params.height = dp(56)
         params.flags = collapsedFlags()
         params.x = savedX
         params.y = savedY
@@ -309,9 +338,24 @@ class FloatingService : Service() {
 
     private fun setRecording(flag: Boolean) {
         bubbleBg.colors = if (flag) {
-            intArrayOf(Color.parseColor("#F87171"), Color.parseColor("#EF4444"))
+            intArrayOf(Color.parseColor("#F87171"), Color.parseColor("#DC2626"))
         } else {
             intArrayOf(Color.parseColor("#22D3EE"), Color.parseColor("#7C5CFF"))
+        }
+        pulse?.cancel()
+        bubble.scaleX = 1f
+        bubble.scaleY = 1f
+        if (flag) {
+            pulse = ObjectAnimator.ofPropertyValuesHolder(
+                bubble,
+                PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.08f),
+                PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.08f)
+            ).apply {
+                duration = 600
+                repeatCount = ValueAnimator.INFINITE
+                repeatMode = ValueAnimator.REVERSE
+                start()
+            }
         }
         bubble.invalidate()
     }

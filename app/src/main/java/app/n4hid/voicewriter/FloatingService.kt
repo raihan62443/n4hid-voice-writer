@@ -55,6 +55,9 @@ class FloatingService : Service() {
     private lateinit var params: WindowManager.LayoutParams
     private val bubbleBg = GradientDrawable()
     private var attached = false
+    private lateinit var closeTarget: TextView
+    private lateinit var closeParams: WindowManager.LayoutParams
+    private var closeShown = false
     private var expanded = false
     private var savedX = 0
     private var savedY = 0
@@ -126,6 +129,7 @@ class FloatingService : Service() {
         s.domStorageEnabled = true
         s.databaseEnabled = true
         s.mediaPlaybackRequiresUserGesture = false
+        s.textZoom = 100
         s.userAgentString = s.userAgentString + " N4HIDApp/1.0"
         web.addJavascriptInterface(FloatBridge(), "N4HIDApp")
         web.webViewClient = object : WebViewClient() {
@@ -193,17 +197,41 @@ class FloatingService : Service() {
                             params.x = originX + dx
                             params.y = originY + dy
                             wm.updateViewLayout(root, params)
+                            showCloseTarget(true)
+                            closeTarget.scaleX = if (overCloseTarget()) 1.3f else 1f
+                            closeTarget.scaleY = closeTarget.scaleX
                         }
                         return true
                     }
                     MotionEvent.ACTION_UP -> {
-                        if (moved) snapToEdge() else expand()
+                        val closing = moved && overCloseTarget()
+                        showCloseTarget(false)
+                        if (closing) stopSelf() else if (moved) snapToEdge() else expand()
                         return true
                     }
                 }
                 return false
             }
         })
+
+        // the "drag here to close" target, shown only while dragging
+        closeTarget = TextView(this)
+        closeTarget.text = "✕"
+        closeTarget.textSize = 26f
+        closeTarget.setTextColor(Color.WHITE)
+        closeTarget.gravity = Gravity.CENTER
+        val closeBg = GradientDrawable()
+        closeBg.shape = GradientDrawable.OVAL
+        closeBg.setColor(Color.parseColor("#EF4444"))
+        closeBg.setStroke(dp(2), Color.WHITE)
+        closeTarget.background = closeBg
+        closeParams = WindowManager.LayoutParams(
+            dp(64), dp(64), type,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+            PixelFormat.TRANSLUCENT
+        )
+        closeParams.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        closeParams.y = dp(56)
 
         wm.addView(root, params)
         attached = true
@@ -213,6 +241,28 @@ class FloatingService : Service() {
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
 
     private fun expandedFlags(): Int = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+
+    private fun showCloseTarget(show: Boolean) {
+        if (show == closeShown) return
+        closeShown = show
+        try {
+            if (show) wm.addView(closeTarget, closeParams) else wm.removeView(closeTarget)
+        } catch (e: Exception) {
+            // ignore
+        }
+    }
+
+    // true when the bubble is dragged onto the bottom-centre close target
+    private fun overCloseTarget(): Boolean {
+        val dm = resources.displayMetrics
+        val bx = params.x + dp(30)
+        val by = params.y + dp(30)
+        val tx = dm.widthPixels / 2
+        val ty = dm.heightPixels - dp(56) - dp(32) - dp(24)
+        val dx = bx - tx
+        val dy = by - ty
+        return dx * dx + dy * dy < dp(90) * dp(90)
+    }
 
     private fun snapToEdge() {
         val screenW = resources.displayMetrics.widthPixels
@@ -278,6 +328,7 @@ class FloatingService : Service() {
 
     override fun onDestroy() {
         running = false
+        showCloseTarget(false)
         try {
             if (attached) wm.removeView(root)
         } catch (e: Exception) {

@@ -25,11 +25,7 @@ const val SITE = "https://n4hid-voice-writer.web.app"
 
 fun isSiteHost(host: String?): Boolean {
     if (host == null) return false
-    return host.endsWith("n4hid-voice-writer.web.app") ||
-        host.endsWith("n4hid-voice-writer.firebaseapp.com") ||
-        host.endsWith("gstatic.com") ||
-        host.endsWith("googleapis.com") ||
-        host.endsWith("workers.dev")
+    return host == "n4hid-voice-writer.web.app" || host == "n4hid-voice-writer.firebaseapp.com"
 }
 
 class MainActivity : Activity() {
@@ -57,6 +53,7 @@ class MainActivity : Activity() {
         s.domStorageEnabled = true
         s.databaseEnabled = true
         s.mediaPlaybackRequiresUserGesture = false
+        s.textZoom = 100 // ignore the phone's font-size setting so the design stays the same
         s.userAgentString = s.userAgentString + " N4HIDApp/1.0"
         CookieManager.getInstance().setAcceptCookie(true)
         web.addJavascriptInterface(AppBridge(), "N4HIDApp")
@@ -220,6 +217,16 @@ class MainActivity : Activity() {
                 } catch (e: Exception) {
                     // ignore
                 }
+            }
+        }
+
+        @android.webkit.JavascriptInterface
+        fun shareText(text: String) {
+            runOnUiThread {
+                val send = Intent(Intent.ACTION_SEND)
+                send.type = "text/plain"
+                send.putExtra(Intent.EXTRA_TEXT, text)
+                startActivity(Intent.createChooser(send, "লেখা শেয়ার / সেভ করুন"))
             }
         }
 

@@ -60,6 +60,7 @@ class FloatingService : Service() {
     private lateinit var web: WebView
     private lateinit var params: WindowManager.LayoutParams
     private val bubbleBg = GradientDrawable()
+    private val bubbleRing = GradientDrawable()
     private var attached = false
     private lateinit var closeTarget: TextView
     private lateinit var closeParams: WindowManager.LayoutParams
@@ -177,14 +178,16 @@ class FloatingService : Service() {
 
         // the bubble
         bubbleBg.shape = GradientDrawable.OVAL
-        bubbleBg.gradientType = GradientDrawable.LINEAR_GRADIENT
-        bubbleBg.orientation = GradientDrawable.Orientation.TL_BR
-        bubbleBg.colors = intArrayOf(Color.parseColor("#22D3EE"), Color.parseColor("#7C5CFF"))
-        bubbleBg.setStroke(dp(2), Color.parseColor("#FFFFFFCC"))
+        bubbleBg.setColor(Color.parseColor("#0B1030"))
+        bubbleRing.shape = GradientDrawable.OVAL
+        bubbleRing.setColor(Color.TRANSPARENT)
+        bubbleRing.setStroke(dp(2), Color.parseColor("#22D3EE"))
         bubble = ImageView(this)
-        bubble.setImageResource(R.drawable.ic_mic)
-        bubble.setPadding(dp(15), dp(15), dp(15), dp(15))
+        bubble.setImageResource(R.mipmap.ic_launcher)
+        bubble.scaleType = ImageView.ScaleType.CENTER_CROP
         bubble.background = bubbleBg
+        bubble.foreground = bubbleRing
+        bubble.clipToOutline = true
         bubble.elevation = dp(8).toFloat()
 
         root.addView(panel, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
@@ -311,7 +314,7 @@ class FloatingService : Service() {
         savedY = params.y
         val dm = resources.displayMetrics
         val width = minOf(dm.widthPixels - dp(24), dp(296))
-        val height = minOf((dm.heightPixels * 0.62f).toInt(), dp(430))
+        val height = minOf((dm.heightPixels * 0.72f).toInt(), dp(470))
         bubble.visibility = View.GONE
         panel.visibility = View.VISIBLE
         params.width = width
@@ -337,11 +340,7 @@ class FloatingService : Service() {
     }
 
     private fun setRecording(flag: Boolean) {
-        bubbleBg.colors = if (flag) {
-            intArrayOf(Color.parseColor("#F87171"), Color.parseColor("#DC2626"))
-        } else {
-            intArrayOf(Color.parseColor("#22D3EE"), Color.parseColor("#7C5CFF"))
-        }
+        bubbleRing.setStroke(dp(if (flag) 3 else 2), Color.parseColor(if (flag) "#EF4444" else "#22D3EE"))
         pulse?.cancel()
         bubble.scaleX = 1f
         bubble.scaleY = 1f

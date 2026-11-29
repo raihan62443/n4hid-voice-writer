@@ -151,6 +151,21 @@ class MainActivity : Activity() {
         wantFloating = false
         val intent = Intent(this, FloatingService::class.java)
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+        // Many phones (Oppo, Realme, Xiaomi, Vivo...) kill background apps unless battery limits are lifted. Ask once.
+        if (Build.VERSION.SDK_INT >= 23) {
+            val pm = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+            val prefs = getSharedPreferences("n4hid", Context.MODE_PRIVATE)
+            if (!pm.isIgnoringBatteryOptimizations(packageName) && !prefs.getBoolean("battery_asked", false)) {
+                prefs.edit().putBoolean("battery_asked", true).apply()
+                try {
+                    Toast.makeText(this, "ভাসমান মাইক সবসময় চালু রাখতে \"অনুমতি দিন\" চাপুন", Toast.LENGTH_LONG).show()
+                    startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+                    return
+                } catch (e: Exception) {
+                    // this phone has no such screen: continue
+                }
+            }
+        }
         moveTaskToBack(true)
     }
 

@@ -386,6 +386,22 @@ class FloatingService : Service() {
         }
     }
 
+    /** The user swiped the app away: if the phone kills the process, ask it to bring the floating mic back shortly. */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        if (!isWanted(this)) return
+        try {
+            val am = getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager
+            val pi = PendingIntent.getService(
+                this, 3, Intent(this, FloatingService::class.java),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            am.set(android.app.AlarmManager.ELAPSED_REALTIME, android.os.SystemClock.elapsedRealtime() + 1500, pi)
+        } catch (e: Exception) {
+            // not possible on this phone
+        }
+    }
+
     override fun onDestroy() {
         running = false
         showCloseTarget(false)

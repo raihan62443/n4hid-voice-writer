@@ -48,6 +48,14 @@ class FloatingService : Service() {
         var running = false
         const val CHANNEL = "n4hid_float"
         const val ACTION_STOP = "app.n4hid.voicewriter.STOP"
+
+        /** Remembers whether the user wants the floating mic on, so it can come back after a phone restart. */
+        fun setWanted(ctx: Context, on: Boolean) {
+            ctx.getSharedPreferences("n4hid", Context.MODE_PRIVATE).edit().putBoolean("float_on", on).apply()
+        }
+
+        fun isWanted(ctx: Context): Boolean =
+            ctx.getSharedPreferences("n4hid", Context.MODE_PRIVATE).getBoolean("float_on", false)
     }
 
     private val ui = Handler(Looper.getMainLooper())
@@ -73,14 +81,23 @@ class FloatingService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            setWanted(this, false)
             stopSelf()
             return START_NOT_STICKY
         }
-        startAsForeground()
-        if (running) return START_NOT_STICKY
+        try {
+            startAsForeground()
+        } catch (e: Exception) {
+            // Android refused a background start (for example right after boot on Android 14+): fall back to a tap-to-start notice.
+            BootReceiver.notifyTapToStart(this)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (running) return START_STICKY
         buildOverlay()
         running = true
-        return START_NOT_STICKY
+        setWanted(this, true)
+        return START_STICKY
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
@@ -238,7 +255,7 @@ class FloatingService : Service() {
                     MotionEvent.ACTION_UP -> {
                         val closing = moved && overCloseTarget()
                         showCloseTarget(false)
-                        if (closing) stopSelf() else if (moved) snapToEdge() else expand()
+                        if (closing) { setWanted(this@FloatingService, false); stopSelf() } else if (moved) snapToEdge() else expand()
                         return true
                     }
                 }
@@ -402,7 +419,7 @@ class FloatingService : Service() {
 
         @android.webkit.JavascriptInterface
         fun close() {
-            ui.post { stopSelf() }
+            ui.post { setWanted(this@FloatingService, false); stopSelf() }
         }
 
         @android.webkit.JavascriptInterface

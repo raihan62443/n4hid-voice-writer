@@ -100,6 +100,7 @@ class MainActivity : Activity() {
         }
 
         if (savedInstanceState == null) web.loadUrl("$SITE/#studio") else web.restoreState(savedInstanceState)
+        if (intent?.getBooleanExtra("start_floating", false) == true) web.post { beginFloating() }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -118,6 +119,11 @@ class MainActivity : Activity() {
     }
 
     // ---- floating mic start-up: overlay permission -> mic permission -> notification permission -> service
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        if (intent?.getBooleanExtra("start_floating", false) == true) beginFloating()
+    }
+
     private fun beginFloating() {
         wantFloating = true
         if (!Settings.canDrawOverlays(this)) {
@@ -195,7 +201,7 @@ class MainActivity : Activity() {
 
         @android.webkit.JavascriptInterface
         fun stopFloating() {
-            runOnUiThread { stopService(Intent(this@MainActivity, FloatingService::class.java)) }
+            runOnUiThread { FloatingService.setWanted(this@MainActivity, false); stopService(Intent(this@MainActivity, FloatingService::class.java)) }
         }
 
         @android.webkit.JavascriptInterface
